@@ -105,7 +105,7 @@ impl Cli {
             .format(move |buf, record| {
                 let level = record.level();
                 let style = buf.default_level_style(level);
-                let time = jiff::Zoned::now().strftime("%F %T%.8f %z %Z");
+                let time = jiff::ZonedDateTime::now().strftime("%F %T%.8f %z %Z");
                 let args = record.args();
                 let target = record.target();
                 buf.write_fmt(format_args!(
