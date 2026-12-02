@@ -348,8 +348,8 @@ impl<'a> NightlyRegistry<'a> {
             &gotip_go,
             ["-c", "advice.detachedHead=false", "checkout", "FETCH_HEAD"],
         )?;
-        //* git clean -i -d
-        Self::execute_command("git", &gotip_go, ["clean", "-i", "-d"])?;
+        //* git clean -f -d
+        Self::execute_command("git", &gotip_go, ["clean", "-f", "-d"])?;
         //* git clean -q -f -d -X
         Self::execute_command("git", &gotip_go, ["clean", "-q", "-f", "-d", "-X"])?;
 

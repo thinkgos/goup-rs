@@ -154,22 +154,29 @@ pub fn is_match_archived(latest: &Version, secondary: &Version, ver_req: &Versio
         //  <1.24.1 匹配 <1.24.1
         //  <1.24   匹配 <1.24.0即(1.23.*)
         //  <1      匹配 <1.0.0即(0.*.*)
-        Op::Less => match (comp.minor, comp.patch) {
-            (Some(minor), Some(patch)) => {
-                major < secondary.major
-                    || (major == secondary.major
-                        && (minor < secondary.minor
-                            || (minor == secondary.minor && (patch - 1) <= secondary.patch)))
-                    || (major == latest.major
-                        && minor == latest.minor
-                        && (patch - 1) <= latest.patch)
+        Op::Less => {
+            // `< major.minor[.patch]` 可匹配到的最大版本；patch=None 表示整行。
+            // 减 1 借位：patch→minor→major；major 借无可借时无匹配版本（视为已归档）。
+            let boundary = match (comp.minor, comp.patch) {
+                (Some(minor), Some(patch)) if patch > 0 => Some((major, minor, Some(patch - 1))),
+                (Some(minor), _) if minor > 0 => Some((major, minor - 1, None)),
+                (Some(_), _) | (None, None) => major.checked_sub(1).map(|m| (m, u64::MAX, None)),
+                _ => return false,
+            };
+            match boundary {
+                Some((maj, min, Some(pat))) => {
+                    maj < secondary.major
+                        || (maj == secondary.major
+                            && (min < secondary.minor
+                                || (min == secondary.minor && pat <= secondary.patch)))
+                        || (maj == latest.major && min == latest.minor && pat <= latest.patch)
+                }
+                Some((maj, min, None)) => {
+                    maj < secondary.major || (maj == secondary.major && min < secondary.minor)
+                }
+                None => true,
             }
-            (Some(minor), None) => {
-                major < secondary.major || (major == secondary.major && minor - 1 < secondary.minor)
-            }
-            (None, None) => major - 1 < secondary.major,
-            _ => false,
-        },
+        }
         // * 通配符
         //  1.24.* 匹配 1.24.*
         //  1.*    匹配 1.*.*
@@ -904,6 +911,55 @@ mod tests {
             &latest,
             &secondary,
             &VersionReq::parse("<2")?
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn test_is_match_archived_less_no_underflow() -> Result<(), anyhow::Error> {
+        let latest = semantic("1.25.2")?;
+        let secondary = semantic("1.24.2")?;
+
+        // 以下边界曾在旧实现中触发整数下溢 (patch - 1 / minor - 1 / major - 1).
+        assert!(is_match_archived(
+            &latest,
+            &secondary,
+            &VersionReq::parse("<1.24.0")?
+        ));
+        assert!(!is_match_archived(
+            &latest,
+            &secondary,
+            &VersionReq::parse("<1.25.0")?
+        ));
+        assert!(is_match_archived(
+            &latest,
+            &secondary,
+            &VersionReq::parse("<1.0")?
+        ));
+        assert!(is_match_archived(
+            &latest,
+            &secondary,
+            &VersionReq::parse("<1.23.0")?
+        ));
+        assert!(is_match_archived(
+            &latest,
+            &secondary,
+            &VersionReq::parse("<0.1.0")?
+        ));
+        assert!(is_match_archived(
+            &latest,
+            &secondary,
+            &VersionReq::parse("<0.0.1")?
+        ));
+        assert!(is_match_archived(
+            &latest,
+            &secondary,
+            &VersionReq::parse("<0")?
+        ));
+        assert!(is_match_archived(
+            &latest,
+            &secondary,
+            &VersionReq::parse("<0.1")?
         ));
         Ok(())
     }

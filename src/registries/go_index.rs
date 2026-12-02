@@ -72,24 +72,24 @@ impl GoIndex {
             // 先匹配本地版本
             let ver = self.match_version(ver_req);
             let search_type = if let Some(ver) = ver
-                && (ver != self.latest || ver != self.secondary)
+                && (ver != self.latest && ver != self.secondary)
             {
                 Resolution::Resolved(ver)
             } else {
                 Resolution::Unresolved
             };
-            return Ok(search_type);
-        }
-
-        let latest = toolchain::semantic(&self.latest)?;
-        let secondary = toolchain::semantic(&self.secondary)?;
-        let is_match_archived = toolchain::is_match_archived(&latest, &secondary, ver_req);
-        if is_match_archived {
-            self.match_version(ver_req)
-                .map(Resolution::Resolved)
-                .ok_or_else(|| anyhow!("no matching version found!"))
+            Ok(search_type)
         } else {
-            Ok(Resolution::Unresolved)
+            let latest = toolchain::semantic(&self.latest)?;
+            let secondary = toolchain::semantic(&self.secondary)?;
+            let is_match_archived = toolchain::is_match_archived(&latest, &secondary, ver_req);
+            if is_match_archived {
+                self.match_version(ver_req)
+                    .map(Resolution::Resolved)
+                    .ok_or_else(|| anyhow!("no matching version found!"))
+            } else {
+                Ok(Resolution::Unresolved)
+            }
         }
     }
 }
