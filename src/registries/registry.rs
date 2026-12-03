@@ -11,7 +11,7 @@ use std::{
 use anyhow::anyhow;
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 use reqwest::StatusCode;
-use reqwest::blocking::{self, Client};
+use reqwest::blocking::Client;
 use reqwest::header::CONTENT_LENGTH;
 use sha2::{Digest, Sha256};
 use which::which;
@@ -147,11 +147,18 @@ impl<'a> Registry<'a> {
         Ok(())
     }
 
+    /// client 返回带连接超时的 HTTP 客户端。
+    fn client() -> Result<Client, anyhow::Error> {
+        Ok(Client::builder()
+            .connect_timeout(Duration::from_secs(30))
+            .build()?)
+    }
+
     // get_archive_content_length 获取压缩包文件长度
     fn get_archive_content_length(version: &str, archive_url: &str) -> Result<u64, anyhow::Error> {
-        let resp = blocking::Client::builder()
-            .build()?
+        let resp = Self::client()?
             .head(archive_url)
+            .timeout(Duration::from_secs(10))
             .send()?;
         if resp.status() == StatusCode::NOT_FOUND {
             return Err(anyhow!(
@@ -183,8 +190,11 @@ impl<'a> Registry<'a> {
         url: &str,
         mp: Option<&MultiProgress>,
     ) -> Result<(), anyhow::Error> {
+        let client = Self::client()?;
+        let mut dest_file = fs::File::create(dest)?;
+
         if let Some(mp) = mp {
-            let client = Client::new();
+            // 探测 Content-Length；不支持该头的镜像降级为无总量进度（spinner）。
             let content_length = client
                 .head(url)
                 .header("User-Agent", "goup-rs Client")
@@ -192,10 +202,34 @@ impl<'a> Registry<'a> {
                 .send()?
                 .headers()
                 .get(CONTENT_LENGTH)
-                .ok_or_else(|| anyhow!("no content length header"))?
-                .to_str()?
-                .parse::<u64>()?;
-            let mut dest_file = fs::File::create(dest)?;
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.parse::<u64>().ok());
+
+            let Some(content_length) = content_length else {
+                // 无 Content-Length：退回流式下载，进度条无总量。
+                let mut response = client.get(url).timeout(Duration::from_secs(30)).send()?;
+                if !response.status().is_success() {
+                    return Err(anyhow!(
+                        "server returned {} downloading {}",
+                        response.status().canonical_reason().unwrap_or_default(),
+                        url,
+                    ));
+                }
+                let pb = mp.add(ProgressBar::new_spinner());
+                pb.enable_steady_tick(Duration::from_millis(100));
+                let mut buffer = [0; 64 * 1024]; // 64KB
+                loop {
+                    let bytes_read = response.read(&mut buffer)?;
+                    if bytes_read == 0 {
+                        break;
+                    }
+                    dest_file.write_all(&buffer[..bytes_read])?;
+                    pb.inc(bytes_read as u64);
+                }
+                pb.finish_and_clear();
+                mp.remove(&pb);
+                return Ok(());
+            };
 
             let pb = mp.add(ProgressBar::new(content_length));
             pb.set_style(
@@ -248,12 +282,11 @@ impl<'a> Registry<'a> {
             pb.finish_and_clear();
             mp.remove(&pb);
         } else {
-            let mut response = blocking::get(url)?;
+            let mut response = client.get(url).timeout(Duration::from_secs(30)).send()?;
             if !response.status().is_success() {
                 return Err(anyhow!("Downloading file failure"));
             }
-            let mut file = File::create(dest)?;
-            response.copy_to(&mut file)?;
+            response.copy_to(&mut dest_file)?;
         }
         Ok(())
     }
@@ -283,7 +316,7 @@ impl<'a> Registry<'a> {
         P2: AsRef<Path>,
     {
         let expect_sha256 = fs::read_to_string(archive_sha256_file)?;
-        let expect_sha256 = expect_sha256.trim();
+        let expect_sha256 = expect_sha256.split_whitespace().next().unwrap_or_default();
         let computed_sha256 = Self::compute_file_sha256(&archive_file)?;
         if computed_sha256 != expect_sha256 {
             return Err(anyhow!(

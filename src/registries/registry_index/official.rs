@@ -43,7 +43,9 @@ impl RegistryIndex for Official {
             .send()?
             .text()?;
         body.split('\n')
-            .nth(0)
+            .next()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
             .ok_or_else(|| anyhow!("Getting latest Go version failed"))
             .map(|v| v.to_owned())
     }
