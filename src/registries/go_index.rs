@@ -113,7 +113,9 @@ impl From<Vec<String>> for GoIndex {
                 latest = Some((ver.major, ver.minor, raw.clone()));
                 continue;
             };
-            if ver.major <= cur.0 && ver.minor < cur.1 {
+            // 找到比 latest 更旧的第一个稳定版本行（(major, minor) 严格小于 latest）
+            // 用元组比较以正确处理跨大版本跳变（如 latest=2.0.0 时 1.25.x 应命中）
+            if (ver.major, ver.minor) < (cur.0, cur.1) {
                 secondary = Some(raw.clone());
                 break;
             }
@@ -193,6 +195,14 @@ mod tests {
             assert_eq!(cgv.versions, want);
             assert_eq!(cgv.latest, "1.24.2");
             assert_eq!(cgv.secondary, "1.23.1");
+        }
+        {
+            // 跨大版本跳变：latest 是 2.0.x，次新应是 1.25.x
+            let v1 = &["2.0.1", "1.25.3", "2.0.0", "1.25.2"];
+            let v2 = v1.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+            let cgv: GoIndex = v2.into();
+            assert_eq!(cgv.latest, "2.0.1");
+            assert_eq!(cgv.secondary, "1.25.3");
         }
     }
 }

@@ -9,7 +9,7 @@ on:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
       # Run if the configuration file changes
-      - "**/audit.toml"
+      - "**/deny.toml"
   push:
     paths:
       # Run if workflow changes
@@ -18,7 +18,7 @@ on:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
       # Run if the configuration file changes
-      - "**/audit.toml"
+      - "**/deny.toml"
 
 jobs:
   security_audit:

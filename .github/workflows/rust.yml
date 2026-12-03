@@ -32,7 +32,6 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
-          target: ${{ matrix.target }}
           components: clippy,rustfmt
       - name: Use cache
         uses: Swatinem/rust-cache@v2
@@ -41,8 +40,8 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --all-targets --all-features --tests --benches -- -D warnings
       - name: Run Check
-        run: cargo check
+        run: cargo check --locked
       - name: Run Test
-        run: cargo test --all-features
+        run: cargo test --all-features --locked
       - name: Run docs
         run: cargo doc --all-features --no-deps

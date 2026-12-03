@@ -8,7 +8,6 @@ description = "goup is an elegant Go version manager"
 keywords = ["goup", "golang", "version-manager", "tool", "rust"]
 license = "Apache-2.0"
 readme = "README.md"
-homepage = "https://github.com/thinkgos/goup-rs"
 repository = "https://github.com/thinkgos/goup-rs"
 
 build = "build.rs"
